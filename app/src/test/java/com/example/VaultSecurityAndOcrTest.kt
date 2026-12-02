@@ -42,7 +42,7 @@ class VaultSecurityAndOcrTest {
             "MILLENNIA CREDIT",
             "4111 1111 1111 1111",
             "VALID FROM 04/23  VALID THRU 04/29",
-            "SANDEEP KUMAR",
+            "MR SANDEEP KUMAR",
             "VISA"
         )
         val backLines = listOf(
@@ -55,6 +55,7 @@ class VaultSecurityAndOcrTest {
         val afterBack = CardOcrParser.mergeBackText(afterFront, backLines)
 
         assertTrue(afterBack.luhnValid)
+        assertEquals("HDFC Bank", afterBack.bankName)
         assertEquals("4111111111111111", afterBack.cardNumber)
         assertEquals("04", afterBack.expiryMonth)
         assertEquals("29", afterBack.expiryYear)
@@ -68,7 +69,7 @@ class VaultSecurityAndOcrTest {
     fun ocrParser_extractsModernBackPrintedNumberExpiryAndCvv() {
         val frontLines = listOf(
             "AXIS BANK",
-            "DEBIT CARD",
+            "PLATINUM REWARDS DEBIT CARD",
             "PRIYA SHARMA"
         )
         val backLines = listOf(
@@ -82,6 +83,7 @@ class VaultSecurityAndOcrTest {
         val afterBack = CardOcrParser.mergeBackText(afterFront, backLines)
 
         assertTrue(afterBack.luhnValid)
+        assertEquals("Axis Bank", afterBack.bankName)
         assertEquals("6074840000000007", afterBack.cardNumber)
         assertEquals("11", afterBack.expiryMonth)
         assertEquals("30", afterBack.expiryYear)
@@ -89,6 +91,32 @@ class VaultSecurityAndOcrTest {
         assertEquals("PRIYA SHARMA", afterBack.cardholderName)
         assertEquals(CardNetwork.RUPAY, afterBack.network)
         assertEquals(CardType.DEBIT, afterBack.cardType)
+    }
+
+    @Test
+    fun ocrParser_extractsSingleSidedBackOnlyCard() {
+        val frontLines = listOf("ICICI BANK")
+        val backLines = listOf(
+            "ICICI BANK",
+            "CORAL CREDIT CARD",
+            "5500 0000 0000 0004",
+            "VALID THRU 08/31",
+            "CVV 317",
+            "ANANYA VERMA"
+        )
+
+        val afterFront = CardOcrParser.mergeFrontText(ScannedCardDraft(), frontLines)
+        val afterBack = CardOcrParser.mergeBackText(afterFront, backLines)
+
+        assertTrue(afterBack.luhnValid)
+        assertEquals("ICICI Bank", afterBack.bankName)
+        assertEquals("5500000000000004", afterBack.cardNumber)
+        assertEquals("08", afterBack.expiryMonth)
+        assertEquals("31", afterBack.expiryYear)
+        assertEquals("317", afterBack.cvv)
+        assertEquals("ANANYA VERMA", afterBack.cardholderName)
+        assertEquals(CardNetwork.MASTERCARD, afterBack.network)
+        assertEquals(CardType.CREDIT, afterBack.cardType)
     }
 
     @Test

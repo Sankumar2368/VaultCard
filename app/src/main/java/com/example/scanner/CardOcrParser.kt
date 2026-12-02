@@ -6,18 +6,92 @@ import com.example.domain.LuhnValidator
 import com.example.domain.ScannedCardDraft
 
 /**
- * Pure on-device heuristic parser that extracts card metadata from ML Kit OCR text lines
- * across two passes (Front and Back) and validates card numbers via the Luhn algorithm.
+ * Pure on-device OCR parser for ML Kit text lines across both Front and Back scans.
+ * Supports single-sided cards (all details on front or all on back) and dual-sided cards,
+ * automatically detecting Bank Name, Cardholder Name, Card Number (Luhn-validated),
+ * Expiry, CVV, Network, and Debit vs Credit classification.
  */
 object CardOcrParser {
 
-    private val knownBankKeywords = listOf(
-        "HDFC", "ICICI", "SBI", "STATE BANK", "AXIS", "KOTAK", "INDUSIND", "YES BANK",
-        "IDFC", "FEDERAL BANK", "RBL", "CANARA", "BANK OF BARODA", "PNB", "UNION BANK",
-        "CHASE", "CITI", "CITIBANK", "WELLS FARGO", "BANK OF AMERICA", "CAPITAL ONE",
-        "AMERICAN EXPRESS", "AMEX", "DISCOVER", "HSBC", "BARCLAYS", "STANDARD CHARTERED",
-        "SANTANDER", "LLOYDS", "NATWEST", "MONZO", "REVOLUT", "DBS", "UOB", "OCBC",
-        "RBC", "SCOTIABANK", "TD BANK", "ANZ", "WESTPAC", "COMMONWEALTH", "NAB", "ING", "BBVA"
+    // Canonical bank mappings: keyword -> clean display name
+    private val knownBankMap: List<Pair<String, String>> = listOf(
+        "HDFC BANK" to "HDFC Bank",
+        "HDFC" to "HDFC Bank",
+        "ICICI BANK" to "ICICI Bank",
+        "ICICI" to "ICICI Bank",
+        "STATE BANK OF INDIA" to "State Bank of India",
+        "SBI CARD" to "SBI Card",
+        "SBI" to "SBI",
+        "AXIS BANK" to "Axis Bank",
+        "AXIS" to "Axis Bank",
+        "KOTAK MAHINDRA" to "Kotak Mahindra Bank",
+        "KOTAK" to "Kotak Bank",
+        "INDUSIND" to "IndusInd Bank",
+        "YES BANK" to "YES Bank",
+        "IDFC FIRST" to "IDFC FIRST Bank",
+        "IDFC" to "IDFC FIRST Bank",
+        "FEDERAL BANK" to "Federal Bank",
+        "RBL BANK" to "RBL Bank",
+        "AU SMALL FINANCE" to "AU Small Finance Bank",
+        "AU BANK" to "AU Small Finance Bank",
+        "BANK OF BARODA" to "Bank of Baroda",
+        "BOBCARD" to "BOBCARD",
+        "CANARA BANK" to "Canara Bank",
+        "PUNJAB NATIONAL" to "Punjab National Bank",
+        "PNB" to "Punjab National Bank",
+        "UNION BANK" to "Union Bank of India",
+        "INDIAN BANK" to "Indian Bank",
+        "BANK OF INDIA" to "Bank of India",
+        "CENTRAL BANK" to "Central Bank of India",
+        "BANDHAN BANK" to "Bandhan Bank",
+        "KARUR VYSYA" to "Karur Vysya Bank",
+        "SOUTH INDIAN BANK" to "South Indian Bank",
+        "IDBI BANK" to "IDBI Bank",
+        "UCO BANK" to "UCO Bank",
+        "STANDARD CHARTERED" to "Standard Chartered",
+        "HSBC" to "HSBC",
+        "CITIBANK" to "Citibank",
+        "CITI" to "Citibank",
+        "ONECARD" to "OneCard",
+        "SLICE" to "Slice",
+        "JUPITER" to "Jupiter",
+        "AMERICAN EXPRESS" to "American Express",
+        "AMEX" to "American Express",
+        "CHASE" to "Chase",
+        "CAPITAL ONE" to "Capital One",
+        "BANK OF AMERICA" to "Bank of America",
+        "WELLS FARGO" to "Wells Fargo",
+        "BARCLAYS" to "Barclays",
+        "DISCOVER" to "Discover",
+        "DBS" to "DBS Bank",
+        "UOB" to "UOB",
+        "OCBC" to "OCBC Bank",
+        "REVOLUT" to "Revolut",
+        "MONZO" to "Monzo",
+        "SANTANDER" to "Santander",
+        "LLOYDS" to "Lloyds Bank",
+        "NATWEST" to "NatWest",
+        "SCOTIABANK" to "Scotiabank",
+        "TD BANK" to "TD Bank",
+        "RBC" to "RBC",
+        "COMMONWEALTH" to "CommBank",
+        "WESTPAC" to "Westpac",
+        "ANZ" to "ANZ",
+        "NAB" to "NAB",
+        "BBVA" to "BBVA"
+    )
+
+    private val creditIndicators = listOf(
+        "CREDIT", "CREDIT CARD", "MILLENNIA", "REGALIA", "INFINIA", "DINERS", "SAPPHIRE",
+        "VENTURE", "MAGNUS", "RUBYX", "CORAL", "EMERALDE", "SIMPLYCLICK", "SIMPLYSAVE",
+        "AMAZON PAY", "FLIPKART", "CASHBACK", "REWARDS", "AMERICAN EXPRESS", "AMEX",
+        "ONECARD", "QUICKSILVER", "FREEDOM UNLIMITED", "ACE CREDIT", "NEO CREDIT"
+    )
+
+    private val debitIndicators = listOf(
+        "DEBIT", "DEBIT CARD", "ATM", "ATM CUM DEBIT", "GLOBAL DEBIT", "INTERNATIONAL DEBIT",
+        "PLATINUM DEBIT", "CLASSIC DEBIT", "RUPAY DEBIT", "VISA DEBIT", "MASTERCARD DEBIT",
+        "MAESTRO", "ELECTRON", "SAVINGS", "CHECKING", "PREPAID"
     )
 
     private val nonNameWords = setOf(
@@ -26,13 +100,23 @@ object CardOcrParser {
         "REWARDS", "MILLENNIA", "REGALIA", "INFINIA", "TITANIUM", "CLASSIC", "GOLD", "SILVER",
         "SELECT", "BUSINESS", "CORPORATE", "PREPAID", "INTERNATIONAL", "DOMESTIC", "GLOBAL",
         "VALID", "THRU", "FROM", "GOOD", "UNTIL", "EXPIRES", "EXPIRY", "MONTH", "YEAR",
-        "MEMBER", "SINCE", "ELECTRONIC", "USE", "ONLY", "AUTHORIZED", "BANK", "CONTACTLESS",
-        "PRIORITY", "PRIVILEGE", "PREMIER", "WEALTH", "PRIVATE", "PRIME", "BLACK", "METAL",
-        "SAPPHIRE", "RESERVE", "PREFERRED", "FREEDOM", "UNLIMITED", "VENTURE", "QUICKSILVER",
-        "CASHBACK", "TRAVEL", "MILES", "POINTS", "PLUS", "PRO", "MAX", "ONE", "FIRST", "NFC",
-        "CHIP", "PIN", "SECURITY", "CODE", "CVV", "CVC", "CID", "CSC", "CUSTOMER", "SERVICE",
-        "HELPLINE", "TOLL", "FREE", "CALL", "INDIA", "USA", "UK", "LIMITED", "LTD", "INC"
+        "MEMBER", "SINCE", "ELECTRONIC", "USE", "ONLY", "AUTHORIZED", "AUTHORISED", "BANK",
+        "CONTACTLESS", "PRIORITY", "PRIVILEGE", "PREMIER", "WEALTH", "PRIVATE", "PRIME",
+        "BLACK", "METAL", "SAPPHIRE", "RESERVE", "PREFERRED", "FREEDOM", "UNLIMITED",
+        "VENTURE", "QUICKSILVER", "CASHBACK", "TRAVEL", "MILES", "POINTS", "PLUS", "PRO",
+        "MAX", "ONE", "FIRST", "NFC", "CHIP", "PIN", "SECURITY", "CODE", "CVV", "CVC", "CID",
+        "CSC", "CUSTOMER", "SERVICE", "HELPLINE", "TOLL", "FREE", "CALL", "INDIA", "USA",
+        "UK", "LIMITED", "LTD", "INC", "PROPERTY", "FOUND", "RETURN", "PLEASE", "SIGNED",
+        "NOT", "UNLESS", "ISSUED", "BY", "TERMS", "CONDITIONS", "APPLY", "MAGNETIC", "STRIPE",
+        "SAVINGS", "CHECKING", "ATM", "CUM", "STATE", "NATIONAL", "SMALL", "FINANCE",
+        "MAHINDRA", "CHARTERED", "STANDARD", "CARDHOLDER", "HOLDER", "NAME", "NUMBER", "DATE",
+        "HDFC", "ICICI", "SBI", "AXIS", "KOTAK", "IDFC", "INDUSIND", "YES", "RBL", "PNB",
+        "CHASE", "CITI", "CITIBANK", "HSBC", "BARCLAYS", "WELLS", "FARGO", "CAPITAL",
+        "CORAL", "RUBYX", "EMERALDE", "MAGNUS", "SIMPLYCLICK", "SIMPLYSAVE", "AMAZON", "PAY",
+        "FLIPKART", "SWIGGY", "TATA", "NEU", "HDFCBANK", "ICICIBANK", "AXISBANK"
     )
+
+    private val titlePrefixes = setOf("MR", "MS", "MRS", "DR", "SH", "SMT", "SRI", "PROF")
 
     private val expiryRegex = Regex("""(?<!\d)(0[1-9]|1[0-2])\s*[/\-]\s*(\d{2}|\d{4})(?!\d)""")
     private val cvvLabeledRegex = Regex(
@@ -40,27 +124,41 @@ object CardOcrParser {
     )
 
     fun mergeFrontText(current: ScannedCardDraft, rawLines: List<String>): ScannedCardDraft {
+        return mergeSideText(current = current, rawLines = rawLines, isBackSide = false)
+    }
+
+    fun mergeBackText(current: ScannedCardDraft, rawLines: List<String>): ScannedCardDraft {
+        return mergeSideText(current = current, rawLines = rawLines, isBackSide = true)
+    }
+
+    /**
+     * Parses ALL available fields on either side so both single-sided cards (all info on front
+     * OR all info on back) and dual-sided cards are captured accurately.
+     */
+    private fun mergeSideText(
+        current: ScannedCardDraft,
+        rawLines: List<String>,
+        isBackSide: Boolean
+    ): ScannedCardDraft {
         val lines = rawLines.map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.isEmpty()) return current
 
         var updated = current
-
-        // 1. Detect Credit vs Debit
         val joinedUpper = lines.joinToString(" ").uppercase()
-        if (joinedUpper.contains("DEBIT")) {
-            updated = updated.copy(cardType = CardType.DEBIT)
-        } else if (joinedUpper.contains("CREDIT")) {
-            updated = updated.copy(cardType = CardType.CREDIT)
+
+        // 1. Detect Debit vs Credit accurately (explicit keywords override default)
+        detectCardType(joinedUpper)?.let { detectedType ->
+            updated = updated.copy(cardType = detectedType)
         }
 
-        // 2. Extract Bank Name (prefer known banks, else upper-area clean line)
-        if (updated.bankName.isBlank()) {
-            extractBankName(lines)?.let { bank ->
+        // 2. Extract Bank Name (works on both front and back, prefers canonical known bank)
+        extractBankName(lines, allowHeaderFallback = !isBackSide)?.let { bank ->
+            if (updated.bankName.isBlank() || isKnownCanonicalBank(bank)) {
                 updated = updated.copy(bankName = bank)
             }
         }
 
-        // 3. Extract Luhn-valid Card Number (if printed on front)
+        // 3. Extract Luhn-valid Card Number (front or back)
         if (!updated.luhnValid) {
             extractValidCardNumber(lines)?.let { validPan ->
                 val detectedNetwork = CardNetwork.detectFromNumber(validPan)
@@ -72,67 +170,36 @@ object CardOcrParser {
             }
         }
 
-        // 4. Detect network from explicit brand text if still OTHER
+        // 4. Detect Network from explicit brand text if still OTHER
         if (updated.network == CardNetwork.OTHER) {
             detectNetworkFromText(joinedUpper)?.let { net ->
                 updated = updated.copy(network = net)
             }
         }
 
-        // 5. Extract Expiry Date (if printed on front)
+        // 5. Extract Expiry Date (front or back)
         if (updated.expiryMonth.isBlank() || updated.expiryYear.isBlank()) {
             extractExpiry(lines)?.let { (mm, yy) ->
                 updated = updated.copy(expiryMonth = mm, expiryYear = yy)
             }
         }
 
-        // 6. Extract Cardholder Name
-        if (updated.cardholderName.isBlank()) {
-            extractCardholderName(lines, updated.bankName)?.let { holder ->
+        // 6. Extract Cardholder Name (works on both front and back, upgrades shorter partial reads)
+        extractCardholderName(lines, updated.bankName)?.let { holder ->
+            if (updated.cardholderName.isBlank() || holder.length > updated.cardholderName.length) {
                 updated = updated.copy(cardholderName = holder)
             }
         }
 
-        return updated
-    }
-
-    fun mergeBackText(current: ScannedCardDraft, rawLines: List<String>): ScannedCardDraft {
-        val lines = rawLines.map { it.trim() }.filter { it.isNotEmpty() }
-        if (lines.isEmpty()) return current
-
-        var updated = current
-        val joinedUpper = lines.joinToString(" ").uppercase()
-
-        // 1. Extract Card Number if printed on back (common on modern flat/vertical cards)
-        if (!updated.luhnValid) {
-            extractValidCardNumber(lines)?.let { validPan ->
-                val detectedNetwork = CardNetwork.detectFromNumber(validPan)
-                updated = updated.copy(
-                    cardNumber = validPan,
-                    network = if (detectedNetwork != CardNetwork.OTHER) detectedNetwork else updated.network,
-                    luhnValid = true
-                )
-            }
-        }
-
-        // 2. Network hint if still unknown
-        if (updated.network == CardNetwork.OTHER) {
-            detectNetworkFromText(joinedUpper)?.let { net ->
-                updated = updated.copy(network = net)
-            }
-        }
-
-        // 3. Extract Expiry if printed on back
-        if (updated.expiryMonth.isBlank() || updated.expiryYear.isBlank()) {
-            extractExpiry(lines)?.let { (mm, yy) ->
-                updated = updated.copy(expiryMonth = mm, expiryYear = yy)
-            }
-        }
-
-        // 4. Extract CVV (3 digits for Visa/MC/RuPay, 4 digits for Amex)
+        // 7. Extract CVV (back side always extracts; front side extracts labeled CVV/CID or Amex 4-digit)
         val expectedLen = updated.network.expectedCvvLength
         if (updated.cvv.length != expectedLen) {
-            extractCvv(lines, updated.cardNumber, updated.network)?.let { cvv ->
+            extractCvv(
+                lines = lines,
+                existingPan = updated.cardNumber,
+                network = updated.network,
+                allowUnlabeledFallback = isBackSide
+            )?.let { cvv ->
                 updated = updated.copy(cvv = cvv)
             }
         }
@@ -140,24 +207,34 @@ object CardOcrParser {
         return updated
     }
 
+    internal fun detectCardType(joinedUpper: String): CardType? {
+        // Explicit "DEBIT" wins immediately for debit cards (even if they say "PLATINUM REWARDS DEBIT")
+        if (debitIndicators.any { joinedUpper.contains(it) }) {
+            return CardType.DEBIT
+        }
+        if (creditIndicators.any { joinedUpper.contains(it) }) {
+            return CardType.CREDIT
+        }
+        return null
+    }
+
     internal fun extractValidCardNumber(lines: List<String>): String? {
         val candidates = mutableListOf<String>()
 
-        // Pass A: Single lines (handles "4532 8910 3421 1234" or "4532891034211234")
+        // Pass A: Single lines ("4532 8910 3421 1234" or "4532891034211234")
         for (line in lines) {
             val cleaned = fixOcrDigits(line)
             val onlyDigits = cleaned.filter { it.isDigit() }
             if (onlyDigits.length in 15..19) {
                 candidates.add(onlyDigits)
             }
-            // Extract contiguous digit/space groups of length 15-19
             Regex("""(?:\d[\s\-]?){15,19}""").findAll(cleaned).forEach { m ->
                 val d = m.value.filter { it.isDigit() }
                 if (d.length in 15..19) candidates.add(d)
             }
         }
 
-        // Pass B: Combine consecutive 4-digit or 8-digit lines (handles stacked vertical cards)
+        // Pass B: Combine consecutive 4-digit or 8-digit lines (stacked vertical cards)
         val digitLines = lines.map { fixOcrDigits(it).filter { c -> c.isDigit() } }
             .filter { it.length in 4..8 }
         for (i in digitLines.indices) {
@@ -170,7 +247,6 @@ object CardOcrParser {
             }
         }
 
-        // Strictly validate candidates with Luhn algorithm (prefer 16-digit or 15-digit Amex)
         return candidates
             .distinct()
             .filter { LuhnValidator.isValid(it) }
@@ -184,7 +260,7 @@ object CardOcrParser {
             val fixed = fixOcrDigitsInDateContext(line)
             val upper = line.uppercase()
             val isThruHint = upper.contains("THRU") || upper.contains("EXP") ||
-                upper.contains("UNTIL") || upper.contains("END")
+                upper.contains("UNTIL") || upper.contains("END") || upper.contains("GOOD")
             val isFromHint = upper.contains("FROM") || upper.contains("SINCE") || upper.contains("ISSUE")
 
             expiryRegex.findAll(fixed).forEach { match ->
@@ -192,7 +268,6 @@ object CardOcrParser {
                 val rawYy = match.groupValues[2]
                 val yy = rawYy.takeLast(2)
                 val yyInt = yy.toIntOrNull() ?: return@forEach
-                // Reasonable expiry years (24..45)
                 if (yyInt in 24..45) {
                     var score = yyInt
                     if (isThruHint) score += 100
@@ -204,11 +279,16 @@ object CardOcrParser {
         return matches.maxByOrNull { it.third }?.let { it.first to it.second }
     }
 
-    internal fun extractCvv(lines: List<String>, existingPan: String, network: CardNetwork): String? {
+    internal fun extractCvv(
+        lines: List<String>,
+        existingPan: String,
+        network: CardNetwork,
+        allowUnlabeledFallback: Boolean = true
+    ): String? {
         val expectedLength = if (network == CardNetwork.AMEX) 4 else 3
         val panDigits = LuhnValidator.digitsOnly(existingPan)
 
-        // Priority 1: Explicitly labeled CVV/CVC/CID/Security Code
+        // Priority 1: Explicitly labeled CVV/CVC/CID/CSC/Security Code
         val fullText = lines.joinToString(" ")
         cvvLabeledRegex.find(fullText)?.let { match ->
             val digits = fixOcrDigits(match.groupValues[1]).filter { it.isDigit() }
@@ -217,7 +297,7 @@ object CardOcrParser {
             }
         }
 
-        // Priority 2: Label on one line, 3-4 digits on the immediately following line
+        // Priority 2: Label on one line, 3-4 digits on the next line
         for (i in 0 until lines.size - 1) {
             val upper = lines[i].uppercase()
             if (upper.contains("CVV") || upper.contains("CVC") || upper.contains("CID") ||
@@ -230,14 +310,15 @@ object CardOcrParser {
             }
         }
 
-        // Priority 3: Isolated 3-digit (or 4-digit for Amex) token not part of PAN, date, or phone number
+        if (!allowUnlabeledFallback) return null
+
+        // Priority 3: Isolated 3-digit (or 4-digit for Amex) token on the back not part of PAN/phone
         val phonePrefixes = setOf("1800", "800", "888", "877", "866", "855", "844", "911", "000")
         for (line in lines) {
             val upper = line.uppercase()
-            // Skip lines that clearly contain phone numbers, websites, or addresses
             if (upper.contains("CALL") || upper.contains("TOLL") || upper.contains("HTTP") ||
                 upper.contains("WWW") || upper.contains("BOX") || upper.contains("TEL") ||
-                upper.contains("1800") || upper.contains("1-800")
+                upper.contains("1800") || upper.contains("1-800") || upper.contains("HELPLINE")
             ) continue
 
             val tokens = line.split(Regex("""[\s,;:|]+"""))
@@ -254,45 +335,74 @@ object CardOcrParser {
         return null
     }
 
-    internal fun extractBankName(lines: List<String>): String? {
+    internal fun extractBankName(lines: List<String>, allowHeaderFallback: Boolean = true): String? {
         for (line in lines) {
             val upper = line.uppercase()
-            for (keyword in knownBankKeywords) {
+            for ((keyword, canonicalName) in knownBankMap) {
                 if (upper.contains(keyword)) {
-                    val clean = line.replace(Regex("""[^A-Za-z0-9 &.\-]"""), "").trim()
-                    if (clean.length in 3..32) {
-                        return clean.split(" ")
-                            .filter { it.isNotBlank() }
-                            .joinToString(" ") { word ->
-                                if (word.length <= 4 && word.all { it.isUpperCase() }) word
-                                else word.lowercase().replaceFirstChar { it.uppercase() }
-                            }
-                    }
+                    return canonicalName
                 }
             }
         }
-        // Fallback: line containing "BANK"
-        lines.firstOrNull { it.uppercase().contains("BANK") }?.let { line ->
+        // Any line explicitly containing "BANK"
+        lines.firstOrNull { line ->
+            val upper = line.uppercase()
+            upper.contains("BANK") && !upper.contains("PROPERTY") && !upper.contains("RETURN") &&
+                !upper.contains("WWW") && !upper.contains("CALL")
+        }?.let { line ->
             val clean = line.replace(Regex("""[^A-Za-z &.\-]"""), "").trim()
-            if (clean.length in 4..32) return clean
+            if (clean.length in 4..32) {
+                return clean.split(Regex("""\s+"""))
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ") { w ->
+                        if (w.length <= 3 && w.all { it.isUpperCase() }) w
+                        else w.lowercase().replaceFirstChar { it.uppercase() }
+                    }
+            }
+        }
+        // Optional header fallback on Front top lines (e.g., boutique bank not in dictionary)
+        if (allowHeaderFallback) {
+            for (line in lines.take(2)) {
+                if (line.any { it.isDigit() }) continue
+                val clean = line.replace(Regex("""[^A-Za-z &.\-]"""), "").trim()
+                val words = clean.split(Regex("""\s+""")).filter { it.isNotBlank() }
+                if (clean.length in 4..26 && words.size in 1..3 &&
+                    words.none { it.uppercase() in nonNameWords }
+                ) {
+                    return clean
+                }
+            }
         }
         return null
     }
 
+    private fun isKnownCanonicalBank(name: String): Boolean =
+        knownBankMap.any { it.second.equals(name, ignoreCase = true) }
+
     internal fun extractCardholderName(lines: List<String>, detectedBank: String): String? {
-        val bankUpper = detectedBank.uppercase()
-        // Evaluate bottom-up since cardholder name is usually near the bottom of the front
+        val bankWords = detectedBank.uppercase().split(Regex("""\s+""")).filter { it.length > 2 }.toSet()
+
+        // Evaluate bottom-up because cardholder names are typically in the lower region
         for (line in lines.asReversed()) {
             if (line.any { it.isDigit() }) continue
             val clean = line.replace(Regex("""[^A-Za-z .'\-]"""), "").trim()
-            if (clean.length !in 5..30) continue
-            if (bankUpper.isNotBlank() && clean.uppercase().contains(bankUpper)) continue
+            if (clean.length !in 4..32) continue
 
-            val words = clean.split(Regex("""\s+""")).filter { it.isNotBlank() }
+            val rawWords = clean.split(Regex("""\s+""")).filter { it.isNotBlank() }
+            val words = if (rawWords.size >= 2 && rawWords.first().trimEnd('.').uppercase() in titlePrefixes) {
+                rawWords.drop(1)
+            } else {
+                rawWords
+            }
+
             if (words.size !in 2..4) continue
-            if (words.any { it.uppercase() in nonNameWords }) continue
+            val upperWords = words.map { it.trimEnd('.').uppercase() }
+            if (upperWords.any { it in nonNameWords }) continue
+            if (bankWords.isNotEmpty() && upperWords.any { it in bankWords }) continue
+            // Ensure at least one word is 3+ characters (avoid noise like "A B")
+            if (upperWords.none { it.length >= 3 }) continue
             if (words.all { word -> word.all { it.isLetter() || it == '.' || it == '-' || it == '\'' } }) {
-                return words.joinToString(" ") { it.uppercase() }
+                return upperWords.joinToString(" ")
             }
         }
         return null
@@ -325,7 +435,6 @@ object CardOcrParser {
     }
 
     private fun fixOcrDigitsInDateContext(line: String): String {
-        // Only normalize around slash/dash date separators so words remain intact
         return line.replace(Regex("""[0-9OoIlSBZG]{2}\s*[/\-]\s*[0-9OoIlSBZG]{2,4}""")) { match ->
             fixOcrDigits(match.value)
         }

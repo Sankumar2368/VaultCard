@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.CurrencyMandanaBackground
 import com.example.ui.theme.EmeraldAccent
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -75,17 +76,14 @@ fun LockScreen(
     onUnlockClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgTop = MaterialTheme.colorScheme.background
-    val bgBottom = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(colors = listOf(bgTop, bgBottom, bgTop)))
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.Center
-    ) {
+    CurrencyMandanaBackground(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -189,11 +187,12 @@ fun LockScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "Supports Fingerprint, 3D Face Unlock & Device PIN",
+                text = "Supports Fingerprint, Face Lock, Device PIN & Vault PIN",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+        }
         }
     }
 }

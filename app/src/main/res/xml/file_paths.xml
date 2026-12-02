@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Strictly confines FileProvider sharing to the read-only exported APK copy in cache -->
+    <cache-path
+        name="shared_apk"
+        path="shared_apk/" />
+</paths>

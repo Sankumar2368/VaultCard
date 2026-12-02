@@ -58,6 +58,9 @@ data class VaultUiState(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val authPreference: AuthPreference = AuthPreference.BIOMETRIC_OR_PIN,
     val hasVaultPinConfigured: Boolean = false,
+    val onboardingLoaded: Boolean = false,
+    val hasSeenOnboarding: Boolean = true,
+    val showHowToUseGuide: Boolean = false,
     val snackbarMessage: String? = null,
     val pendingPinRequest: PendingFallbackPinRequest? = null
 )
@@ -83,6 +86,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         _uiState.update { it.copy(hasVaultPinConfigured = passcodeManager.hasPasscodeConfigured()) }
+        viewModelScope.launch {
+            themeRepository.hasSeenOnboarding.collect { seen ->
+                _uiState.update { state ->
+                    state.copy(
+                        onboardingLoaded = true,
+                        hasSeenOnboarding = seen
+                    )
+                }
+            }
+        }
         viewModelScope.launch {
             combine(
                 repository.cards,
@@ -419,6 +432,21 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showMessage(message: String) {
         _uiState.update { it.copy(snackbarMessage = message) }
+    }
+
+    fun completeFirstTimeOnboarding() {
+        viewModelScope.launch {
+            themeRepository.markOnboardingSeen()
+            _uiState.update { it.copy(hasSeenOnboarding = true) }
+        }
+    }
+
+    fun openHowToUseGuide() {
+        _uiState.update { it.copy(showHowToUseGuide = true) }
+    }
+
+    fun closeHowToUseGuide() {
+        _uiState.update { it.copy(showHowToUseGuide = false) }
     }
 
     fun dismissSnackbar() {

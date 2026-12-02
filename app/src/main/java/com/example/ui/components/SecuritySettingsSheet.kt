@@ -24,6 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Email
@@ -35,10 +37,12 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +69,7 @@ import com.example.R
 import com.example.domain.AuthPreference
 import com.example.ui.theme.CrimsonDanger
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.util.AppShareHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +78,7 @@ fun SecuritySettingsSheet(
     hasVaultPinConfigured: Boolean,
     onSelectAuthPreference: (AuthPreference) -> Unit,
     onChangeVaultPinClick: () -> Unit,
+    onHowToUseClick: () -> Unit,
     onLockNowClick: () -> Unit,
     onFeedbackMessage: (String) -> Unit,
     onDismiss: () -> Unit
@@ -134,38 +140,69 @@ fun SecuritySettingsSheet(
                 }
             }
 
-            // Primary Action: Lock Vault Now
-            Button(
-                onClick = {
-                    onDismiss()
-                    onLockNowClick()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("sheet_lock_vault_now_button"),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+            // Primary Actions Row: Lock Vault Now + How to Use Guide
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.sheet_lock_vault_now),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+                Button(
+                    onClick = {
+                        onDismiss()
+                        onLockNowClick()
+                    },
+                    modifier = Modifier
+                        .weight(1.15f)
+                        .height(52.dp)
+                        .testTag("sheet_lock_vault_now_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.sheet_lock_vault_now),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        onDismiss()
+                        onHowToUseClick()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .testTag("sheet_how_to_use_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "How to Use",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            // Unlock / Authentication Method Section
+            // Unlock / Authentication Method Section (Individual Fingerprint, Face Lock, PIN)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = stringResource(R.string.sheet_auth_method_heading),
@@ -221,9 +258,7 @@ fun SecuritySettingsSheet(
                     }
 
                     OutlinedButton(
-                        onClick = {
-                            openBiometricSettings(context)
-                        },
+                        onClick = { openBiometricSettings(context) },
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -239,6 +274,79 @@ fun SecuritySettingsSheet(
                         Text(
                             text = "Face / Finger Setup",
                             style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // Share VaultCard Offline via Bluetooth & WhatsApp
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Share VaultCard App",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Send the offline app installer directly without sharing any of your saved cards.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            val result = AppShareHelper.shareViaBluetooth(context)
+                            onFeedbackMessage(result)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("sheet_share_bluetooth_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bluetooth,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Bluetooth",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = {
+                            val result = AppShareHelper.shareViaWhatsApp(context)
+                            onFeedbackMessage(result)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("sheet_share_whatsapp_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Color(0xFF1E5631).copy(alpha = 0.25f),
+                            contentColor = MaterialTheme.colorScheme.secondary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "WhatsApp",
+                            style = MaterialTheme.typography.labelLarge,
                             maxLines = 1
                         )
                     }
@@ -311,7 +419,10 @@ fun SecuritySettingsSheet(
                                 try {
                                     val intent = Intent(Intent.ACTION_SENDTO).apply {
                                         data = Uri.parse("mailto:$suggestionEmail")
-                                        putExtra(Intent.EXTRA_SUBJECT, "VaultCard v${BuildConfig.VERSION_NAME} Suggestion")
+                                        putExtra(
+                                            Intent.EXTRA_SUBJECT,
+                                            "VaultCard v${BuildConfig.VERSION_NAME} Suggestion"
+                                        )
                                     }
                                     context.startActivity(intent)
                                 } catch (_: Exception) {
@@ -458,8 +569,9 @@ private fun AuthOptionCard(
 }
 
 private fun authPreferenceIcon(preference: AuthPreference): ImageVector = when (preference) {
-    AuthPreference.BIOMETRIC_OR_PIN -> Icons.Default.Fingerprint
-    AuthPreference.BIOMETRIC_ONLY -> Icons.Default.Face
+    AuthPreference.FINGERPRINT -> Icons.Default.Fingerprint
+    AuthPreference.FACE_LOCK -> Icons.Default.Face
+    AuthPreference.BIOMETRIC_OR_PIN -> Icons.Default.Security
     AuthPreference.DEVICE_PIN_ONLY -> Icons.Default.Pin
     AuthPreference.VAULT_PIN -> Icons.Default.Key
 }

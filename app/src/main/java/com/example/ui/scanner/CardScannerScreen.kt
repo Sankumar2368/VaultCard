@@ -310,6 +310,10 @@ fun CardScannerScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     DetectedFieldChip(
+                        label = "Type",
+                        value = draft.cardType.displayName
+                    )
+                    DetectedFieldChip(
                         label = "Bank",
                         value = draft.bankName.ifBlank { null }
                     )

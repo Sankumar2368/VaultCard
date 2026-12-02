@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,6 +17,7 @@ private val Context.themeDataStore: DataStore<Preferences> by preferencesDataSto
 class ThemePreferencesRepository(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val authPrefKey = stringPreferencesKey("auth_preference")
+    private val onboardingSeenKey = booleanPreferencesKey("has_seen_onboarding")
 
     val themeMode: Flow<ThemeMode> = context.themeDataStore.data.map { prefs ->
         ThemeMode.fromStored(prefs[themeKey])
@@ -23,6 +25,10 @@ class ThemePreferencesRepository(private val context: Context) {
 
     val authPreference: Flow<AuthPreference> = context.themeDataStore.data.map { prefs ->
         AuthPreference.fromStored(prefs[authPrefKey])
+    }
+
+    val hasSeenOnboarding: Flow<Boolean> = context.themeDataStore.data.map { prefs ->
+        prefs[onboardingSeenKey] ?: false
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -34,6 +40,12 @@ class ThemePreferencesRepository(private val context: Context) {
     suspend fun setAuthPreference(preference: AuthPreference) {
         context.themeDataStore.edit { prefs ->
             prefs[authPrefKey] = preference.name
+        }
+    }
+
+    suspend fun markOnboardingSeen() {
+        context.themeDataStore.edit { prefs ->
+            prefs[onboardingSeenKey] = true
         }
     }
 }

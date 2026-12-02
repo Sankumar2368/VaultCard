@@ -13,8 +13,8 @@ import androidx.fragment.app.FragmentActivity
 import com.example.domain.AuthPreference
 
 /**
- * Wraps AndroidX BiometricPrompt using BIOMETRIC_STRONG / DEVICE_CREDENTIAL
- * and honors the user's selected AuthPreference (Fingerprint/Face, Device PIN, or Vault PIN).
+ * Wraps AndroidX BiometricPrompt supporting individual Fingerprint Lock, Face Lock,
+ * Combined Biometric + Device PIN, Device PIN Only, and Vault 6-Digit PIN modes.
  */
 class BiometricAuthManager(private val context: Context) {
 
@@ -25,7 +25,7 @@ class BiometricAuthManager(private val context: Context) {
         val result = biometricManager.canAuthenticate(authenticators)
         if (result == BiometricManager.BIOMETRIC_SUCCESS) return true
 
-        if (preference != AuthPreference.BIOMETRIC_ONLY) {
+        if (preference != AuthPreference.FINGERPRINT && preference != AuthPreference.FACE_LOCK) {
             val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
             return keyguardManager?.isDeviceSecure == true
         }
@@ -52,11 +52,16 @@ class BiometricAuthManager(private val context: Context) {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 super.onAuthenticationSucceeded(result)
                 val method = when (result.authenticationType) {
-                    BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC -> "Biometric (Fingerprint / Face)"
+                    BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC -> when (preference) {
+                        AuthPreference.FINGERPRINT -> "Fingerprint"
+                        AuthPreference.FACE_LOCK -> "Face Lock"
+                        else -> "Biometric"
+                    }
                     BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL -> "Device PIN / Credential"
                     else -> when (preference) {
+                        AuthPreference.FINGERPRINT -> "Fingerprint"
+                        AuthPreference.FACE_LOCK -> "Face Lock"
                         AuthPreference.DEVICE_PIN_ONLY -> "Device PIN / Credential"
-                        AuthPreference.BIOMETRIC_ONLY -> "Biometric (Fingerprint / Face)"
                         else -> "Biometric / Device Credential"
                     }
                 }
@@ -80,18 +85,24 @@ class BiometricAuthManager(private val context: Context) {
 
             override fun onAuthenticationFailed() {
                 super.onAuthenticationFailed()
-                // BiometricPrompt remains active for retries
+                // BiometricPrompt stays open for retries
             }
         }
 
         val authenticators = allowedAuthenticators(preference)
+        val effectiveSubtitle = when (preference) {
+            AuthPreference.FINGERPRINT -> "$subtitle · Use Fingerprint"
+            AuthPreference.FACE_LOCK -> "$subtitle · Use Face Lock"
+            else -> subtitle
+        }
+
         val builder = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
-            .setSubtitle(subtitle)
+            .setSubtitle(effectiveSubtitle)
             .setAllowedAuthenticators(authenticators)
-            .setConfirmationRequired(false)
+            .setConfirmationRequired(preference == AuthPreference.FACE_LOCK)
 
-        // AndroidX BiometricPrompt requires negative button ONLY when DEVICE_CREDENTIAL is NOT included
+        // AndroidX BiometricPrompt requires negative button ONLY when DEVICE_CREDENTIAL is not set
         if ((authenticators and DEVICE_CREDENTIAL) == 0) {
             builder.setNegativeButtonText("Cancel")
         }
@@ -106,7 +117,10 @@ class BiometricAuthManager(private val context: Context) {
 
     private fun allowedAuthenticators(preference: AuthPreference): Int {
         return when (preference) {
-            AuthPreference.BIOMETRIC_ONLY -> BIOMETRIC_STRONG
+            // Fingerprint uses Class 3 strong biometric sensor
+            AuthPreference.FINGERPRINT -> BIOMETRIC_STRONG
+            // Face Lock uses BIOMETRIC_WEAK so both Class 3 3D Face and Class 2 Face Unlock work smoothly
+            AuthPreference.FACE_LOCK -> BIOMETRIC_WEAK
             AuthPreference.DEVICE_PIN_ONLY -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     DEVICE_CREDENTIAL

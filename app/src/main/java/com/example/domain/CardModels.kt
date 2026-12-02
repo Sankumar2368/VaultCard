@@ -209,13 +209,17 @@ enum class AuthPreference(
     val title: String,
     val subtitle: String
 ) {
+    FINGERPRINT(
+        title = "Fingerprint Lock",
+        subtitle = "Authenticate specifically using your device Fingerprint sensor"
+    ),
+    FACE_LOCK(
+        title = "Face Lock",
+        subtitle = "Authenticate using your device Face Unlock sensor"
+    ),
     BIOMETRIC_OR_PIN(
         title = "Fingerprint / Face + PIN",
-        subtitle = "Use Fingerprint or 3D Face with device PIN fallback"
-    ),
-    BIOMETRIC_ONLY(
-        title = "Face Lock / Fingerprint",
-        subtitle = "Prioritize device Face Unlock or Fingerprint sensor"
+        subtitle = "Auto biometric unlock with device PIN/pattern fallback"
     ),
     DEVICE_PIN_ONLY(
         title = "Device PIN / Pattern / Password",
@@ -223,7 +227,7 @@ enum class AuthPreference(
     ),
     VAULT_PIN(
         title = "Vault 6-Digit PIN",
-        subtitle = "Use app-only hardware-encrypted 6-digit passcode"
+        subtitle = "App-only hardware-encrypted 6-digit passcode"
     );
 
     companion object {
@@ -231,4 +235,5 @@ enum class AuthPreference(
             entries.firstOrNull { it.name == value } ?: BIOMETRIC_OR_PIN
     }
 }
+
 
