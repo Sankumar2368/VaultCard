@@ -1,0 +1,27 @@
+package com.example.data.repository
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.themeDataStore: DataStore<Preferences> by preferencesDataStore(name = "vaultcard_ui_prefs")
+
+class ThemePreferencesRepository(private val context: Context) {
+    private val themeKey = stringPreferencesKey("theme_mode")
+
+    val themeMode: Flow<ThemeMode> = context.themeDataStore.data.map { prefs ->
+        ThemeMode.fromStored(prefs[themeKey])
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.themeDataStore.edit { prefs ->
+            prefs[themeKey] = mode.name
+        }
+    }
+}

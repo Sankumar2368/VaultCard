@@ -1,0 +1,6 @@
+{
+  "name": "VaultCard",
+  "description": "100% offline hardware-encrypted credit and debit card vault with biometric lock, on-device ML Kit front/back card scanning, and encrypted access audit log.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

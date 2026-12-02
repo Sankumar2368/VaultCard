@@ -1,0 +1,81 @@
+<resources>
+    <string name="app_name">VaultCard</string>
+    <string name="tagline_offline_vault">100% Offline Hardware-Encrypted Vault</string>
+
+    <!-- Navigation -->
+    <string name="nav_vault">Vault</string>
+    <string name="nav_access_log">Access Log</string>
+
+    <!-- Lock Screen -->
+    <string name="lock_title">Vault Locked</string>
+    <string name="lock_subtitle">Hardware AES-256 encrypted. Authenticate to access your cards.</string>
+    <string name="action_unlock_vault">Unlock Vault</string>
+    <string name="action_lock_now">Lock vault</string>
+    <string name="action_toggle_theme">Switch theme</string>
+    <string name="badge_offline_only">Offline Only</string>
+    <string name="badge_hardware_keystore">AES-256 Keystore</string>
+    <string name="badge_screenshot_blocked">Screen Protected</string>
+
+    <!-- Vault Screen -->
+    <string name="vault_empty_title">Your Card Vault Is Empty</string>
+    <string name="vault_empty_subtitle">Scan the front and back of a card offline with on-device OCR or add one manually.</string>
+    <string name="action_scan_card">Scan Card</string>
+    <string name="action_add_manual">Add Manually</string>
+    <string name="action_reveal_details">Reveal Details</string>
+    <string name="action_hide_details">Hide Details</string>
+    <string name="action_copy_number">Copy Number</string>
+    <string name="action_copy_cvv">Copy CVV</string>
+    <string name="action_edit_card">Edit Card</string>
+    <string name="action_delete_card">Delete Card</string>
+    <string name="search_cards_placeholder">Search bank, nickname, or last 4…</string>
+    <string name="clipboard_countdown_banner">Clipboard clears in %1$ds</string>
+    <string name="action_clear_now">Clear Now</string>
+
+    <!-- Card Scanner -->
+    <string name="scanner_front_title">Step 1 of 2 · Scan Front</string>
+    <string name="scanner_front_hint">Align the front of your card inside the frame. OCR runs 100% offline.</string>
+    <string name="scanner_back_title">Step 2 of 2 · Flip &amp; Scan Back</string>
+    <string name="scanner_back_hint">Flip your card to scan the CVV and any back-printed card number or expiry.</string>
+    <string name="scanner_camera_permission_title">Camera Permission Needed</string>
+    <string name="scanner_camera_permission_desc">VaultCard uses your camera exclusively for on-device text recognition. Camera frames are never saved to disk or sent anywhere.</string>
+    <string name="action_grant_camera">Allow Camera</string>
+    <string name="action_continue_back">Continue to Back</string>
+    <string name="action_review_card">Review &amp; Save</string>
+    <string name="action_retake_front">Rescan Front</string>
+    <string name="action_manual_entry">Enter Manually</string>
+    <string name="action_toggle_flash">Toggle flashlight</string>
+    <string name="action_close_scanner">Close scanner</string>
+
+    <!-- Card Editor -->
+    <string name="editor_title_new">Review &amp; Save Card</string>
+    <string name="editor_title_edit">Edit Card</string>
+    <string name="field_nickname">Card Nickname</string>
+    <string name="field_bank_name">Issuing Bank</string>
+    <string name="field_cardholder_name">Cardholder Name</string>
+    <string name="field_card_number">Card Number</string>
+    <string name="field_expiry">Expiry (MM/YY)</string>
+    <string name="field_cvv">CVV / Security Code</string>
+    <string name="field_notes">Notes (Optional)</string>
+    <string name="field_card_type">Card Type</string>
+    <string name="field_network">Network</string>
+    <string name="field_gradient">Card Finish</string>
+    <string name="action_save_card">Encrypt &amp; Save Card</string>
+    <string name="luhn_valid">Luhn check passed</string>
+    <string name="luhn_invalid">Invalid card number (failed Luhn check)</string>
+
+    <!-- Audit Log -->
+    <string name="audit_log_title">Access Audit Log</string>
+    <string name="audit_log_subtitle">Encrypted chronological log of every vault check</string>
+    <string name="audit_search_placeholder">Search card, action, or auth method…</string>
+    <string name="audit_empty_title">No Access Events Yet</string>
+    <string name="audit_empty_subtitle">Every time a card is added, viewed, copied, or edited, an encrypted entry appears here.</string>
+
+    <!-- Vault PIN Fallback -->
+    <string name="pin_setup_title">Set Vault Passcode</string>
+    <string name="pin_setup_desc">No device biometric or screen lock is enrolled. Set a 6-digit Vault Passcode (hardware-encrypted locally) or enable a screen lock in device settings.</string>
+    <string name="pin_verify_title">Enter Vault Passcode</string>
+    <string name="pin_verify_desc">Enter your 6-digit Vault Passcode to verify your identity.</string>
+    <string name="action_open_security_settings">Device Security Settings</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+</resources>
