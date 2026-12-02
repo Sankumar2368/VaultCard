@@ -78,4 +78,16 @@
     <string name="action_open_security_settings">Device Security Settings</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_confirm">Confirm</string>
+
+    <!-- Security & About Sheet -->
+    <string name="sheet_security_title">Vault Security &amp; Info</string>
+    <string name="sheet_auth_method_heading">Unlock Method</string>
+    <string name="sheet_auth_method_hint">Switch between Fingerprint, Face Lock, Device PIN, or Vault 6-Digit PIN.</string>
+    <string name="sheet_change_vault_pin">Set / Change Vault 6-Digit PIN</string>
+    <string name="sheet_enroll_biometrics">Manage Fingerprint / Face Lock in Settings</string>
+    <string name="sheet_lock_vault_now">Lock Vault Now</string>
+    <string name="about_made_with">Made with</string>
+    <string name="about_creator_year">Sandeep 2027</string>
+    <string name="about_suggestions_label">For suggestions, mail at</string>
+    <string name="about_suggestions_email">sandeepk.desk@gmail.com</string>
 </resources>

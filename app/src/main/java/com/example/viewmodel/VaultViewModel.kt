@@ -9,6 +9,7 @@ import com.example.data.repository.ThemePreferencesRepository
 import com.example.data.repository.VaultRepository
 import com.example.domain.AuditActionType
 import com.example.domain.AuditLogEntry
+import com.example.domain.AuthPreference
 import com.example.domain.PaymentCard
 import com.example.domain.ScannedCardDraft
 import com.example.domain.ThemeMode
@@ -55,6 +56,8 @@ data class VaultUiState(
     val clipboardCountdownSeconds: Int? = null,
     val clipboardFieldLabel: String? = null,
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val authPreference: AuthPreference = AuthPreference.BIOMETRIC_OR_PIN,
+    val hasVaultPinConfigured: Boolean = false,
     val snackbarMessage: String? = null,
     val pendingPinRequest: PendingFallbackPinRequest? = null
 )
@@ -79,23 +82,28 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private var revealTimerJob: Job? = null
 
     init {
+        _uiState.update { it.copy(hasVaultPinConfigured = passcodeManager.hasPasscodeConfigured()) }
         viewModelScope.launch {
             combine(
                 repository.cards,
                 repository.auditLogs,
                 themeRepository.themeMode,
-                clipboardManager.remainingSeconds,
-                clipboardManager.copiedFieldLabel
-            ) { cards, logs, theme, clipSec, clipLabel ->
-                FiveTuple(cards, logs, theme, clipSec, clipLabel)
-            }.collect { (cards, logs, theme, clipSec, clipLabel) ->
+                themeRepository.authPreference,
+                combine(
+                    clipboardManager.remainingSeconds,
+                    clipboardManager.copiedFieldLabel
+                ) { sec, label -> sec to label }
+            ) { cards, logs, theme, authPref, clipPair ->
+                FiveTuple(cards, logs, theme, authPref, clipPair)
+            }.collect { (cards, logs, theme, authPref, clipPair) ->
                 _uiState.update { state ->
                     state.copy(
                         cards = cards,
                         auditLogs = logs,
                         themeMode = theme,
-                        clipboardCountdownSeconds = clipSec,
-                        clipboardFieldLabel = clipLabel
+                        authPreference = authPref,
+                        clipboardCountdownSeconds = clipPair.first,
+                        clipboardFieldLabel = clipPair.second
                     )
                 }
             }
@@ -352,6 +360,67 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectAuthPreference(preference: AuthPreference) {
+        if (preference == AuthPreference.VAULT_PIN && !passcodeManager.hasPasscodeConfigured()) {
+            _uiState.update {
+                it.copy(
+                    pendingPinRequest = PendingFallbackPinRequest(
+                        title = "Set Vault 6-Digit PIN",
+                        subtitle = "Create a hardware-encrypted 6-digit PIN to unlock VaultCard.",
+                        isFirstTimeSetup = true,
+                        onVerified = {
+                            viewModelScope.launch {
+                                themeRepository.setAuthPreference(AuthPreference.VAULT_PIN)
+                                _uiState.update { state ->
+                                    state.copy(
+                                        hasVaultPinConfigured = true,
+                                        snackbarMessage = "Unlock method: ${AuthPreference.VAULT_PIN.title}"
+                                    )
+                                }
+                            }
+                        }
+                    )
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            themeRepository.setAuthPreference(preference)
+            _uiState.update {
+                it.copy(snackbarMessage = "Unlock method: ${preference.title}")
+            }
+        }
+    }
+
+    fun openSetOrChangeVaultPin() {
+        _uiState.update {
+            it.copy(
+                pendingPinRequest = PendingFallbackPinRequest(
+                    title = if (passcodeManager.hasPasscodeConfigured()) {
+                        "Change Vault 6-Digit PIN"
+                    } else {
+                        "Set Vault 6-Digit PIN"
+                    },
+                    subtitle = "Choose a new 6-digit hardware-encrypted Vault PIN.",
+                    isFirstTimeSetup = true,
+                    onVerified = {
+                        _uiState.update { state ->
+                            state.copy(
+                                hasVaultPinConfigured = true,
+                                snackbarMessage = "Vault 6-digit PIN updated"
+                            )
+                        }
+                    }
+                )
+            )
+        }
+    }
+
+    fun showMessage(message: String) {
+        _uiState.update { it.copy(snackbarMessage = message) }
+    }
+
     fun dismissSnackbar() {
         _uiState.update { it.copy(snackbarMessage = null) }
     }
@@ -367,7 +436,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
         if (request.isFirstTimeSetup) {
             passcodeManager.setPasscode(pin)
-            _uiState.update { it.copy(pendingPinRequest = null, isAuthPromptActive = false) }
+            _uiState.update {
+                it.copy(
+                    pendingPinRequest = null,
+                    isAuthPromptActive = false,
+                    hasVaultPinConfigured = true
+                )
+            }
             request.onVerified("Vault PIN")
         } else {
             if (passcodeManager.verifyPasscode(pin)) {
@@ -391,10 +466,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         subtitle: String,
         onAuthenticated: (authMethod: String) -> Unit
     ) {
+        val selectedPreference = _uiState.value.authPreference
         biometricAuthManager.authenticate(
             activity = activity,
             title = title,
             subtitle = subtitle,
+            preference = selectedPreference,
             onPromptLaunched = {
                 _uiState.update { it.copy(isAuthPromptActive = true) }
             },

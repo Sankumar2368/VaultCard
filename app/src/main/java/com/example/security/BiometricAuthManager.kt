@@ -10,34 +10,39 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.example.domain.AuthPreference
 
 /**
- * Wraps AndroidX BiometricPrompt using BIOMETRIC_STRONG or DEVICE_CREDENTIAL
- * (fingerprint, 3D face unlock, and device PIN/pattern/password fallback).
+ * Wraps AndroidX BiometricPrompt using BIOMETRIC_STRONG / DEVICE_CREDENTIAL
+ * and honors the user's selected AuthPreference (Fingerprint/Face, Device PIN, or Vault PIN).
  */
 class BiometricAuthManager(private val context: Context) {
 
-    fun isSystemAuthAvailable(): Boolean {
+    fun isSystemAuthAvailable(preference: AuthPreference = AuthPreference.BIOMETRIC_OR_PIN): Boolean {
+        if (preference == AuthPreference.VAULT_PIN) return false
         val biometricManager = BiometricManager.from(context)
-        val authenticators = allowedAuthenticators()
+        val authenticators = allowedAuthenticators(preference)
         val result = biometricManager.canAuthenticate(authenticators)
         if (result == BiometricManager.BIOMETRIC_SUCCESS) return true
 
-        // On some older Android devices, check KeyguardManager directly for device credential
-        val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        return keyguardManager?.isDeviceSecure == true
+        if (preference != AuthPreference.BIOMETRIC_ONLY) {
+            val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            return keyguardManager?.isDeviceSecure == true
+        }
+        return false
     }
 
     fun authenticate(
         activity: FragmentActivity,
         title: String,
         subtitle: String,
+        preference: AuthPreference = AuthPreference.BIOMETRIC_OR_PIN,
         onPromptLaunched: () -> Unit = {},
         onSuccess: (authMethod: String) -> Unit,
         onCancelledOrError: (errorMessage: String?) -> Unit,
         onFallbackPinRequired: () -> Unit
     ) {
-        if (!isSystemAuthAvailable()) {
+        if (preference == AuthPreference.VAULT_PIN || !isSystemAuthAvailable(preference)) {
             onFallbackPinRequired()
             return
         }
@@ -47,9 +52,13 @@ class BiometricAuthManager(private val context: Context) {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 super.onAuthenticationSucceeded(result)
                 val method = when (result.authenticationType) {
-                    BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC -> "Biometric"
-                    BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL -> "Device Credential"
-                    else -> "Biometric / Device Credential"
+                    BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC -> "Biometric (Fingerprint / Face)"
+                    BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL -> "Device PIN / Credential"
+                    else -> when (preference) {
+                        AuthPreference.DEVICE_PIN_ONLY -> "Device PIN / Credential"
+                        AuthPreference.BIOMETRIC_ONLY -> "Biometric (Fingerprint / Face)"
+                        else -> "Biometric / Device Credential"
+                    }
                 }
                 onSuccess(method)
             }
@@ -71,32 +80,47 @@ class BiometricAuthManager(private val context: Context) {
 
             override fun onAuthenticationFailed() {
                 super.onAuthenticationFailed()
-                // BiometricPrompt stays open and allows retry automatically
+                // BiometricPrompt remains active for retries
             }
         }
 
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+        val authenticators = allowedAuthenticators(preference)
+        val builder = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setAllowedAuthenticators(allowedAuthenticators())
+            .setAllowedAuthenticators(authenticators)
             .setConfirmationRequired(false)
-            .build()
+
+        // AndroidX BiometricPrompt requires negative button ONLY when DEVICE_CREDENTIAL is NOT included
+        if ((authenticators and DEVICE_CREDENTIAL) == 0) {
+            builder.setNegativeButtonText("Cancel")
+        }
 
         onPromptLaunched()
         try {
-            BiometricPrompt(activity, executor, callback).authenticate(promptInfo)
+            BiometricPrompt(activity, executor, callback).authenticate(builder.build())
         } catch (_: Exception) {
             onFallbackPinRequired()
         }
     }
 
-    private fun allowedAuthenticators(): Int {
-        // Android 11+ (API 30) supports BIOMETRIC_STRONG | DEVICE_CREDENTIAL directly.
-        // API 24-29 requires BIOMETRIC_WEAK | DEVICE_CREDENTIAL in androidx.biometric:1.1.0.
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            BIOMETRIC_STRONG or DEVICE_CREDENTIAL
-        } else {
-            BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+    private fun allowedAuthenticators(preference: AuthPreference): Int {
+        return when (preference) {
+            AuthPreference.BIOMETRIC_ONLY -> BIOMETRIC_STRONG
+            AuthPreference.DEVICE_PIN_ONLY -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    DEVICE_CREDENTIAL
+                } else {
+                    BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+                }
+            }
+            AuthPreference.BIOMETRIC_OR_PIN, AuthPreference.VAULT_PIN -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+                } else {
+                    BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+                }
+            }
         }
     }
 }

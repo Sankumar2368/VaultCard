@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.AuthPreference
 import com.example.domain.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -14,14 +15,25 @@ private val Context.themeDataStore: DataStore<Preferences> by preferencesDataSto
 
 class ThemePreferencesRepository(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
+    private val authPrefKey = stringPreferencesKey("auth_preference")
 
     val themeMode: Flow<ThemeMode> = context.themeDataStore.data.map { prefs ->
         ThemeMode.fromStored(prefs[themeKey])
     }
 
+    val authPreference: Flow<AuthPreference> = context.themeDataStore.data.map { prefs ->
+        AuthPreference.fromStored(prefs[authPrefKey])
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         context.themeDataStore.edit { prefs ->
             prefs[themeKey] = mode.name
+        }
+    }
+
+    suspend fun setAuthPreference(preference: AuthPreference) {
+        context.themeDataStore.edit { prefs ->
+            prefs[authPrefKey] = preference.name
         }
     }
 }

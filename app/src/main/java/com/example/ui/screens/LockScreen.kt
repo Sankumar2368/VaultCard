@@ -259,10 +259,8 @@ fun VaultPasscodeDialog(
         },
         title = {
             Text(
-                text = if (request.isFirstTimeSetup) {
+                text = request.title.ifBlank {
                     stringResource(R.string.pin_setup_title)
-                } else {
-                    request.title
                 },
                 style = MaterialTheme.typography.titleLarge
             )
@@ -270,10 +268,8 @@ fun VaultPasscodeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = if (request.isFirstTimeSetup) {
+                    text = request.subtitle.ifBlank {
                         stringResource(R.string.pin_setup_desc)
-                    } else {
-                        request.subtitle
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

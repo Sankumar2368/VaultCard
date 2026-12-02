@@ -204,3 +204,31 @@ enum class ThemeMode(val label: String) {
             entries.firstOrNull { it.name == value } ?: DARK
     }
 }
+
+enum class AuthPreference(
+    val title: String,
+    val subtitle: String
+) {
+    BIOMETRIC_OR_PIN(
+        title = "Fingerprint / Face + PIN",
+        subtitle = "Use Fingerprint or 3D Face with device PIN fallback"
+    ),
+    BIOMETRIC_ONLY(
+        title = "Face Lock / Fingerprint",
+        subtitle = "Prioritize device Face Unlock or Fingerprint sensor"
+    ),
+    DEVICE_PIN_ONLY(
+        title = "Device PIN / Pattern / Password",
+        subtitle = "Skip biometrics and unlock with device screen lock"
+    ),
+    VAULT_PIN(
+        title = "Vault 6-Digit PIN",
+        subtitle = "Use app-only hardware-encrypted 6-digit passcode"
+    );
+
+    companion object {
+        fun fromStored(value: String?): AuthPreference =
+            entries.firstOrNull { it.name == value } ?: BIOMETRIC_OR_PIN
+    }
+}
+

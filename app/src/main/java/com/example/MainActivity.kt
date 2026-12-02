@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.ThemeMode
+import com.example.ui.components.SecuritySettingsSheet
 import com.example.ui.scanner.CardScannerScreen
 import com.example.ui.screens.AuditLogScreen
 import com.example.ui.screens.CardEditorScreen
@@ -107,6 +108,14 @@ private fun VaultCardApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var hasAutoPromptedOnce by rememberSaveable { mutableStateOf(false) }
+    var showSecuritySheet by remember { mutableStateOf(false) }
+
+    // Dismiss sheet automatically whenever vault locks
+    LaunchedEffect(uiState.isLocked) {
+        if (uiState.isLocked) {
+            showSecuritySheet = false
+        }
+    }
 
     // Automatically prompt biometric unlock once on fresh launch when locked
     LaunchedEffect(uiState.isLocked) {
@@ -196,12 +205,12 @@ private fun VaultCardApp(
                                 )
                             }
                             IconButton(
-                                onClick = { viewModel.lockVaultNow() },
+                                onClick = { showSecuritySheet = true },
                                 modifier = Modifier.testTag("lock_now_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Lock,
-                                    contentDescription = stringResource(R.string.action_lock_now),
+                                    contentDescription = stringResource(R.string.sheet_security_title),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -287,7 +296,19 @@ private fun VaultCardApp(
         }
     }
 
-    // Fallback Vault Passcode modal (only shown if device has no biometrics or system screen lock enrolled)
+    if (showSecuritySheet && !uiState.isLocked) {
+        SecuritySettingsSheet(
+            selectedAuthPreference = uiState.authPreference,
+            hasVaultPinConfigured = uiState.hasVaultPinConfigured,
+            onSelectAuthPreference = viewModel::selectAuthPreference,
+            onChangeVaultPinClick = viewModel::openSetOrChangeVaultPin,
+            onLockNowClick = viewModel::lockVaultNow,
+            onFeedbackMessage = viewModel::showMessage,
+            onDismiss = { showSecuritySheet = false }
+        )
+    }
+
+    // Fallback Vault Passcode modal (only shown if device has no biometrics/screen lock or Vault PIN is selected)
     uiState.pendingPinRequest?.let { request ->
         VaultPasscodeDialog(
             request = request,
